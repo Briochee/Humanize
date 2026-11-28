@@ -3,6 +3,22 @@ __pycache__/
 *.py[codz]
 *$py.class
 
+# Agent, sub-agent, and skill local storage
+/.agents/
+.DS_Store
+
+# Humanize data stays outside the checkout. Ignore accidental local copies too.
+/.humanize/
+*.sqlite
+*.sqlite-*
+*.sqlite.*
+*.sqlite3
+*.sqlite3-*
+*.sqlite3.*
+*.db
+*.db-*
+*.db.*
+
 # C extensions
 *.so
 
@@ -151,6 +167,8 @@ activemq-data/
 
 # Environments
 .env
+.env.*
+!.env.example
 .envrc
 .venv
 env/
