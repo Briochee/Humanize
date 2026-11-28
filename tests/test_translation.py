@@ -48,13 +48,40 @@ class TranslationTests(unittest.TestCase):
             prepared = prepare_translation(plan)
 
         self.assertEqual([(item["source"], item["target"]) for item in payloads], api_hops)
-        self.assertEqual(payloads[0]["q"], ["Check", "and see", "Keep 12 logs."])
-        self.assertEqual(payloads[-1]["q"][0], "Check/zh-Hans/ja/fi")
+        masked = "Check ZX1XZ and see ZX2XZ."
+        self.assertEqual(payloads[0]["q"], [masked, "Keep 12 logs."])
+        self.assertEqual(payloads[-1]["q"][0], masked + "/zh-Hans/ja/fi")
         self.assertEqual(prepared["plan_id"], plan["plan_id"])
         self.assertEqual(prepared["task"], "translation_grammar")
         self.assertEqual(prepared["unchanged_context"], plan["unchanged_context"])
         self.assertEqual(prepared["sections"][0]["round_trip"],
-                         "Check/zh-Hans/ja/fi/en `logctl` and see/zh-Hans/ja/fi/en [details](https://example.org).")
+                         "Check `logctl` and see [details](https://example.org)./zh-Hans/ja/fi/en")
+
+    def test_corrupted_placeholders_retry_as_fragments(self):
+        source = "Call `logctl` before opening the panel."
+        plan = Director(self.corpus, source).plan()
+        for corrupted in ("Call before opening the panel.", "Call ZX1XZ ZX1XZ now.",
+                          "Call zx1xz before opening the panel."):
+            with self.subTest(corrupted=corrupted), patch.object(
+                LibreTranslate, "round_trip", side_effect=[[corrupted], ["Run", "prior to opening the panel."]]
+            ) as round_trip:
+                prepared = prepare_translation(plan)
+                requests = [call.args[0] for call in round_trip.call_args_list]
+                self.assertEqual(requests, [["Call ZX1XZ before opening the panel."],
+                                            ["Call", "before opening the panel."]])
+                self.assertEqual(prepared["sections"][0]["round_trip"], "Run `logctl` prior to opening the panel.")
+
+    def test_failed_fragment_retry_preserves_original_section(self):
+        source = "Call `logctl` before opening the panel."
+        plan = Director(self.corpus, source + "\n\nListen for the bell.").plan()
+        with patch.object(LibreTranslate, "round_trip", side_effect=[
+            ["Call before opening the panel.", "Wait for the bell."], ValueError("Incomplete batch."),
+        ]):
+            prepared = prepare_translation(plan)
+        first, second = prepared["sections"]
+        self.assertEqual(first["round_trip"], source)
+        self.assertEqual(second["round_trip"], "Wait for the bell.")
+        self.assertEqual(prepared["translation"]["translated_sections"], [second["id"]])
 
     def test_missing_hop_stops_before_posting_any_draft_text(self):
         with patch.dict(os.environ, {"HUMANIZE_LIBRETRANSLATE_URL": ""}):

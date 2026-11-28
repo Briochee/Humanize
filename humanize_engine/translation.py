@@ -5,6 +5,7 @@ from ipaddress import ip_address
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import subprocess
@@ -188,14 +189,51 @@ def split_passage(text, passages):
     return pieces
 
 
+def mask_passage(text):
+    # Short alphanumeric markers avoid brackets that translation can turn into punctuation.
+    prefix = "ZX"
+    upper = text.upper()
+    while prefix in upper:
+        prefix += "X"
+    literals = {}
+
+    def hold(match):
+        token = f"{prefix}{len(literals) + 1}XZ"
+        literals[token] = match[0]
+        return token
+
+    masked = NON_AUTHORIAL.sub(hold, text)
+    markers = re.compile(rf"{prefix}[0-9]+XZ", re.IGNORECASE)
+    if any(char.isalpha() for char in markers.sub("", masked)):
+        return masked, literals, markers
+    return None
+
+
 def prepare_translation(plan):
-    passages = []
-    sections = {section["id"]: split_passage(section["source"], passages) for section in plan["sections"]
-                if not section.get("removable_artifact")}
-    translated = LibreTranslate().round_trip(passages) if passages else []
-    proposals = {section_id: "".join(translated[piece] if isinstance(piece, int) else piece for piece in pieces)
-                 for section_id, pieces in sections.items() if any(isinstance(piece, int) for piece in pieces)}
-    trace = {"engine": "LibreTranslate", "route": list(ROUTE), "translated_sections": list(proposals)}
+    sections = {}
+    for section in plan["sections"]:
+        if not section.get("removable_artifact") and (masked := mask_passage(section["source"])):
+            sections[section["id"]] = (section["source"], *masked)
+    proposals, fallback, fragments = {}, {}, []
+    if sections:
+        client = LibreTranslate()
+        translated = client.round_trip([masked for _, masked, _, _ in sections.values()])
+        for (section_id, (source, _, literals, markers)), text in zip(sections.items(), translated, strict=True):
+            if sorted(markers.findall(text)) == sorted(literals):
+                proposals[section_id] = markers.sub(lambda match: literals[match[0]], text)
+            else:
+                fallback[section_id] = split_passage(source, fragments)
+        if fallback:
+            try:
+                translated_fragments = client.round_trip(fragments)
+            except ValueError:
+                pass  # grammar_plan uses the original sections for the failed retry.
+            else:
+                for section_id, pieces in fallback.items():
+                    proposals[section_id] = "".join(translated_fragments[piece] if isinstance(piece, int) else piece
+                                                    for piece in pieces)
+    trace = {"engine": "LibreTranslate", "route": list(ROUTE),
+             "translated_sections": [section_id for section_id in sections if section_id in proposals]}
     return grammar_plan(plan, proposals, trace)
 
 

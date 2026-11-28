@@ -44,6 +44,8 @@ When you ask Codex for a staged adaptation, Humanize can use a profile with spea
 
 The optional English round trip runs **English → Simplified Chinese → Japanese → Finnish → English**, the route documented by Lynote. All four requested hops use LibreTranslate, including instances that advertise Simplified Chinese as `zh-Hans`. Its installed models can pivot internally through English when a direct pair is unavailable. [Lynote pipeline](https://github.com/lynote-ai/humanize-text/blob/main/docs/pipeline.md) · [LibreTranslate language models](https://docs.libretranslate.com/guides/supported_languages/)
 
+Humanize reproduces the language route with one local engine and its own grammar and meaning passes. Lynote uses multiple engines and additional LLM rewriting, and Humanize has no measured comparison with that pipeline.
+
 Install LibreTranslate once as a separate tool. Make sure the `libretranslate` executable is on your PATH, or set `HUMANIZE_LIBRETRANSLATE_EXECUTABLE` to its full path. [LibreTranslate installation](https://docs.libretranslate.com/guides/installation/)
 
 ```sh
