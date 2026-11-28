@@ -14,7 +14,7 @@ from zipfile import ZipFile
 
 from humanize import add_documents, read_document, save_annotations
 from humanize_engine.corpus import Corpus
-from humanize_engine.director import Director
+from humanize_engine.director import Director, literal_values
 from humanize_engine.documents import analyze_structure, extract
 from humanize_engine.local import LocalOperations, call, service
 from humanize_engine.revision import Revision
@@ -36,6 +36,22 @@ def verdicts(plan, rejected=None):
 
 
 class DocumentTests(unittest.TestCase):
+    def test_literal_anchors_distinguish_quotes_and_math_from_prose(self):
+        cases = {
+            'The basic plan costs $5 a month, and the premium tier costs $10 a month for teams.': [],
+            "Revenue rose from $1.2M to $3.4M, a gain that analysts called 'significant' by any measure.": ["'significant'"],
+            'Back in the ‘90s the team shipped fast, and it’s still the benchmark we’re measured against.': [],
+            'The panel is 24" wide and the other is 30" wide, so they do not fit.': [],
+            '$ x$ and $y $': [],
+            '$x$2': [],
+            '$x^2$ and $$\nx + 2\n$$': ['$x^2$', '$$\nx + 2\n$$'],
+            'She called it “new,” ‘it’s ready,’ and "seamless".': ['“new,”', '‘it’s ready,’', '"seamless"'],
+            'Try `cmd`, https://example.org, hi@example.org, and [2].': ['`cmd`', 'https://example.org,', 'hi@example.org', '[2]'],
+        }
+        for source, expected in cases.items():
+            with self.subTest(source=source):
+                self.assertEqual(literal_values(source), expected)
+
     def test_extraction_accepts_text_above_the_old_character_limit(self):
         text = "The notes are ready.\n" * 12_000
         self.assertGreater(len(text), 200_000)
@@ -113,6 +129,15 @@ class EngineTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.home = Path(directory.name)
         self.corpus = Corpus(self.home / "voice.sqlite3")
+
+    def test_director_renders_two_prices_without_false_math_anchors(self):
+        source = "The basic plan costs $5 a month, and the premium tier costs $10 a month for teams."
+        candidate = "Teams pay $10 a month for premium. The basic plan costs $5 a month."
+        director = Director(self.corpus, source)
+        plan = director.plan()
+        result, _ = director.render(plan["plan_id"], [{"id": plan["sections"][0]["id"], "text": candidate}])
+        self.assertEqual(result["text"], candidate)
+        self.assertEqual(result["rejected_sections"], [])
 
     def test_staged_adaptation_uses_measured_voice_and_preserves_verbatim_facts(self):
         add(self.corpus, "[Enter with a letter.]\nGUIDE:\nWhat lies beneath the stone?\n\nSENTRY:\nThe key is cold and heavy in my hand.",
