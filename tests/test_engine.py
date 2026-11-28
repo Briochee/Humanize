@@ -742,6 +742,7 @@ class EngineTests(unittest.TestCase):
                     })
                     self.assertEqual(response.status_code, 200)
                     tools = response.json()["result"]["tools"]
+                    self.assertIn("translate_draft", {tool["name"] for tool in tools})
                     upload = next(tool for tool in tools if tool["name"] == "stage_sample")
                     self.assertEqual(upload["_meta"]["openai/fileParams"], ["file"])
                     self.assertEqual(set(upload["inputSchema"]["$defs"]["UploadedFile"]["required"]),

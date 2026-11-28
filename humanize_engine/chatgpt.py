@@ -22,6 +22,7 @@ from .corpus import ANNOTATION_CONTRACT
 from .documents import MAX_BYTES
 from .director import Director, WRITER_CONTRACT
 from .meaning import REVIEW_CONTRACT
+from .translation import compose_translation
 
 
 MODEL = "gpt-6-luna"
@@ -212,7 +213,7 @@ class ChatGPT:
             document_id, batch["cursor"], batch["batch_id"], [item.model_dump() for item in response.annotations]
         )
 
-    def revise(self, draft, form="prose", purpose=None, audience=None):
+    def revise(self, draft, form="prose", purpose=None, audience=None, *, round_trip=False):
         if not draft.strip():
             raise ToolError("Provide a nonempty draft.")
         director = Director(self.corpus, draft, purpose, form, audience)
@@ -233,6 +234,8 @@ class ChatGPT:
                 raise ValueError(str(error)) from error
             return [item.model_dump() for item in response.verdicts]
 
+        if round_trip:
+            return compose_translation(director, write, review)
         return director.compose(write, review)
 
 
@@ -299,6 +302,12 @@ def create_mcp(corpus, settings, model, *, port=8765, verifier=None, downloader=
                            purpose: str | None = None, audience: str | None = None) -> dict[str, Any]:
         """Compose a rewrite from the profile's voice brief while preserving the draft's source details."""
         return await to_thread.run_sync(actions.revise, draft, form, purpose, audience)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
+    async def translate_draft(draft: str, form: Literal["prose", "verse"] = "prose",
+                              purpose: str | None = None, audience: str | None = None) -> dict[str, Any]:
+        """Run the local English round trip, correct grammar, and align the result with the original draft."""
+        return await to_thread.run_sync(lambda: actions.revise(draft, form, purpose, audience, round_trip=True))
 
     return server
 

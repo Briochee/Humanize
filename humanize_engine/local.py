@@ -25,6 +25,7 @@ from .meaning import REVIEW_CONTRACT, VERDICTS
 from .profiles import DATABASE_NAME, DEFAULT_PROFILE, Profiles, profile_name
 from .revision import Revision
 from .storage import check_private, local_home, outside_checkout, prepare_home, project_root
+from .translation import compose_translation, prepare_translation
 
 SOCKET_NAME = "humanize.sock"
 
@@ -174,6 +175,9 @@ def call(home, method, arguments):
 def dispatch(home, db_path, method, arguments, *, lexicon_path=None):
     if not isinstance(arguments, dict):
         raise ValueError("Provide a JSON object with the operation's arguments.")
+    if method == "prepare_translation":
+        plan = dispatch(home, db_path, "prepare_rewrite", arguments, lexicon_path=lexicon_path)
+        return prepare_translation(plan)
     home = prepare_home(home)
     endpoint = home / SOCKET_NAME
     if db_path is None and os.name == "posix" and endpoint.is_socket() and not endpoint.is_symlink():
@@ -353,9 +357,11 @@ def run_command(args, home, db_path, lexicon_path):
             if not result["analysis_complete"]:
                 break
         return {"samples": progress}
-    if args.command == "rewrite":
+    if args.command in {"rewrite", "translate"}:
         draft = args.path.read_bytes().decode("utf-8") if args.path else sys.stdin.read()
         director = Director(Corpus(db_path or home / DATABASE_NAME), draft, args.purpose, args.form, args.audience)
+        if args.command == "translate":
+            return compose_translation(director, codex_write, codex_review)
         return director.compose(codex_write, codex_review)
     if args.command == "stage":
         with args.path.open("rb") as source:
@@ -402,11 +408,15 @@ def main():
     stage.add_argument("--form", choices=("prose", "verse"), default="prose")
     stage.add_argument("--purpose", default="")
     stage.add_argument("--audience", default="")
-    rewrite = commands.add_parser("rewrite", help="Compose a profile-directed rewrite using Codex")
-    rewrite.add_argument("path", nargs="?", type=Path, help="UTF-8 draft file, or read the draft from standard input")
-    rewrite.add_argument("--form", choices=("prose", "verse"), default="prose")
-    rewrite.add_argument("--purpose")
-    rewrite.add_argument("--audience")
+    for command, help_text in (
+        ("rewrite", "Compose a profile-directed rewrite using Codex"),
+        ("translate", "Run the LibreTranslate round trip, then check grammar and meaning using Codex"),
+    ):
+        draft_command = commands.add_parser(command, help=help_text)
+        draft_command.add_argument("path", nargs="?", type=Path, help="UTF-8 draft file, or read the draft from standard input")
+        draft_command.add_argument("--form", choices=("prose", "verse"), default="prose")
+        draft_command.add_argument("--purpose")
+        draft_command.add_argument("--audience")
     rpc = commands.add_parser("call", help="Read JSON arguments from standard input and call a local operation")
     rpc.add_argument("method")
     args = parser.parse_args()

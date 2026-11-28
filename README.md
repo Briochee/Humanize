@@ -38,6 +38,24 @@ Humanize processes long drafts and extracted text in chunks. The model's context
 
 When you ask Codex for a staged adaptation, Humanize can use a profile with speaker-labeled drama to plan dialogue, stage directions, questions, and short lines. Supply or verify the facts you want the adaptation to cover. Humanize returns the dramatic speech alongside the original facts, which you can keep on the slides or in speaker notes. Ordinary revisions use the standard writing plan.
 
+## Translate through multiple languages
+
+The optional English round trip runs **English → Simplified Chinese → Japanese → Finnish → English**, the route documented by Lynote. All four requested hops use LibreTranslate, including instances that advertise Simplified Chinese as `zh-Hans`. Its installed models can pivot internally through English when a direct pair is unavailable. [Lynote pipeline](https://github.com/lynote-ai/humanize-text/blob/main/docs/pipeline.md) · [LibreTranslate language models](https://docs.libretranslate.com/guides/supported_languages/)
+
+Install LibreTranslate once as a separate tool. Make sure the `libretranslate` executable is on your PATH, or set `HUMANIZE_LIBRETRANSLATE_EXECUTABLE` to its full path. [LibreTranslate installation](https://docs.libretranslate.com/guides/installation/)
+
+```sh
+uv tool install --python 3.12 libretranslate
+```
+
+```sh
+uv run --locked humanize --profile work translate path/to/draft.md
+```
+
+Humanize reuses a local LibreTranslate instance on port 5000 when available. If the port is free or belongs to another app, Humanize starts LibreTranslate on an available loopback port and stops that process when the translation hops finish, including after an error. The first start can download models for the four languages. Humanize discards output logs from the subprocess because Argos Translate can include source and translated text in them. Set `HUMANIZE_LIBRETRANSLATE_URL` to use a specific running local instance.
+
+In a Codex chat, ask for the translation round trip with the selected profile. The chat uses `prepare_translation` and then validates the candidate with `apply_rewrite`. The optional ChatGPT connection exposes `translate_draft`. LibreTranslate receives eligible prose only through a loopback connection, with code, quotations, and links held out. The existing Codex or ChatGPT model performs the English grammar pass in the selected voice. A separate meaning review aligns the result with the original draft, checking its facts and claims for translation drift. Unresolved sections fall back to the original.
+
 ## Manage profiles
 
 ```sh
