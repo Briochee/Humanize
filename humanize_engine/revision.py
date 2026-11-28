@@ -15,7 +15,6 @@ from .style import WriterStyle, grammar_forms, lexical_slot
 from .taxonomy import DRAFT_ROLES, TAXONOMY_VERSION, connective
 
 PLAN_VERSION = 2
-PARAGRAPH_REFLOW_LENGTH = 160
 PIPE_ROW = re.compile(r"(?m)^[^\r\n]*\|[^\r\n]*$")
 TECHNICAL_PURPOSE = re.compile(r"\b(?:spec(?:ification)?s?|requirements?|contracts?|compliance|technical)\b")
 ORDER_SENSITIVE = re.compile(
@@ -223,7 +222,7 @@ class Revision:
 
     def plan_paragraphs(self):
         paragraphs = {
-            unit["id"]: unit for unit in self.units if unit["kind"] == "paragraph"
+            unit["id"] for unit in self.units if unit["kind"] == "paragraph"
             and not PIPE_ROW.search(self.draft, unit["start"], unit["end"])
         }
         target = self.voice["block_size"]
@@ -234,7 +233,6 @@ class Revision:
             parent = left["parent"]
             if parent not in paragraphs or right["parent"] not in paragraphs:
                 continue
-            paragraph = paragraphs[parent]
             pair = roles[left["id"]], roles[right["id"]]
             rhetorical = self.style.preference("paragraph_boundary", pair)
             start, end = left["end"], right["start"]
@@ -250,7 +248,7 @@ class Revision:
             elif target:
                 if positions[parent] % target["value"]:
                     continue
-            elif paragraph["end"] - paragraph["start"] < PARAGRAPH_REFLOW_LENGTH:
+            else:
                 continue
             if not original.isspace() or "\n" in original or "\r" in original:
                 continue

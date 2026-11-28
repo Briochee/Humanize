@@ -7,7 +7,7 @@ import re
 from statistics import median
 
 from humanize import FORMS, WORD
-from .corpus import clean_label
+from .corpus import clean_label, profile_status
 from .documents import ANALYSIS_CHUNK_SIZE, FENCE, HEADING, LIST, analyze_structure, english
 from .meaning import review_issues, review_plan
 from .protection import NON_AUTHORIAL, PROTECTED_WORDS, merge_spans, overlap
@@ -16,7 +16,7 @@ from .revision import word_windows
 from .taxonomy import CONTENT_POS, DESCRIPTORS, FUNCTION_POS, RHETORICAL_DIMENSIONS, TAXONOMY_VERSION, describe_units
 
 
-PLAN_VERSION = 2
+PLAN_VERSION = 3
 FIXED_LINE = re.compile(r"(?m)^\s*(?:\|[^\r\n]*\||\*[^*\r\n]+\*|_[^_\r\n]+_)\s*$")
 LINE_BREAKS = re.compile(r"(?:[ \t]*(?:\r\n|\n|\r))+")
 REVIEW_CONTEXT_CHARS = 600
@@ -25,10 +25,21 @@ FRAME_SLOTS = {"ADJ": "quality", "ADV": "manner", "VERB": "action", "NOUN": "thi
 FRAME_FUNCTION_POS = FUNCTION_POS | {"INTJ"}
 DIGIT_VALUE = re.compile(r"(?:(?<!\w)[−+-])?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|(?<![\w.])\.\d+")
 NAMED_ENTITIES = {"PERSON", "NORP", "FAC", "ORG", "GPE", "LOC", "PRODUCT", "EVENT", "WORK_OF_ART", "LAW", "LANGUAGE"}
+BASELINE_TARGET = {
+    "sentence_length": "Vary sentence length with the ideas. Use short sentences for simple points.",
+    "connectives": "Prefer plain connectives where a relationship needs stating. Avoid stacking transitions.",
+    "contractions": "Use contractions where they fit the audience and form.",
+    "stock_patterns": ["stock vocabulary such as delve, seamless, and game-changing",
+                       "repeated paragraph openings such as moreover and furthermore",
+                       "formulaic contrasts such as it's not just X; it's Y",
+                       "generic claims of significance such as plays a crucial role",
+                       "habitual three-item lists"],
+    "specifics": "Prefer concrete details already in the draft. Preserve its facts and qualifications.",
+}
 WRITER_CONTRACT = (
     "Rebuild the supplied sections from their meaning. Use the selected voice source as the authority for composition, "
     "including vocabulary level, sentence construction, rhythm, and rhetoric. Transfer the profile's habits to the target "
-    "form when the voice source is the profile. Use the draft's register when the profile is empty. "
+    "form when the voice source is the profile. When the profile is empty, follow baseline_target and replace stock phrasing. "
     "The abstract sentence examples show structure and mark omitted content with brackets. "
     "Build your own sentences from the draft's material. Choose your own wording, "
     "imagery, and syntax within the source meaning and requested form. Keep the point of view, factual claims, "
@@ -316,7 +327,10 @@ class Director:
             fixed.append({"before_section": None, "text": draft[previous:]})
         self.brief = {"version": PLAN_VERSION, "task": "rephrase", "context": self.context,
                       "voice_source": "selected profile" if self.rows else "draft", "voice": voice,
+                      "profile_status": profile_status(self.rows),
                       "unchanged_context": fixed, "sections": self.sections, "residue_rule_version": self.residue.version}
+        if not self.rows:
+            self.brief["baseline_target"] = BASELINE_TARGET
         identity = [draft, self.brief, [(row["id"], row["digest"], row["annotations"]) for row in self.rows]]
         self.plan_id = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
 

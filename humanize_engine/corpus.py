@@ -26,6 +26,7 @@ ADDITIONS = {
 BATCH_UNITS = 16
 AUTOMATIC_BATCH_UNITS = 256
 EXCERPT_CHARS = 450
+SPARSE_PROFILE_WORDS = 1_500
 ANNOTATION_CONTRACT = (
     "Annotate the supplied units using the exact dimensions and labels in the rubric. Cite unit IDs. "
     "Identify reusable writing habits in vocabulary, sentence construction, cadence, register, rhetoric, and how ideas develop. "
@@ -51,6 +52,14 @@ def analysis_id(row, cursor, batch_size):
     if batch_size != BATCH_UNITS:
         batch.append(batch_size)
     return hashlib.sha256(json.dumps(batch).encode()).hexdigest()
+
+
+def profile_status(rows):
+    words = documents = 0
+    for row in rows:
+        documents += 1
+        words += sum(unit["kind"] == "word" for unit in json.loads(row["units"]))
+    return {"matched_words": words, "confirmed_documents": documents, "sparse": words < SPARSE_PROFILE_WORDS}
 
 
 class Corpus:
@@ -217,7 +226,9 @@ class Corpus:
                 """SELECT id AS checkpoint_id, created_at, purpose, audience, form
                    FROM revision_checkpoints ORDER BY created_at DESC, rowid DESC"""
             )]
-        return {"pending_samples": pending, "processed_samples": processed, "saved_revisions": revisions}
+            evidence = profile_status(db.execute("SELECT units FROM documents WHERE confirmed = 1"))
+        return {"pending_samples": pending, "processed_samples": processed, "saved_revisions": revisions,
+                "profile_status": evidence}
 
     def save_revision(self, draft, purpose=None, form="prose", audience=None, selected=None):
         if not isinstance(draft, str) or not draft.strip():
@@ -283,6 +294,7 @@ class Corpus:
         result = build_profile(None, purpose, form, rows=rows)
         result.update(
             profile_version=2, taxonomy_version=TAXONOMY_VERSION, audience=audience, contexts=self.contexts(),
+            profile_status=profile_status(rows),
             documents=[
                 {**{key: row[key] for key in ("id", "name", "purpose", "audience", "form")},
                  "analysis_complete": row["analysis_taxonomy"] == row["analysis_version"] == TAXONOMY_VERSION}

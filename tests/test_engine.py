@@ -175,6 +175,35 @@ class EngineTests(unittest.TestCase):
         proposal = [{"id": plan["sections"][0]["id"], "text": "The library ordered forty-two chairs."}]
         self.assertIn("meaning_review_plan", compound.apply(plan["plan_id"], proposal))
 
+    def test_rewrite_baseline_and_profile_status_follow_confirmed_samples(self):
+        draft = "The notes are ready."
+        empty = {"matched_words": 0, "confirmed_documents": 0, "sparse": True}
+        self.corpus.stage("pending.txt", b"Still awaiting review.", "prose")
+        plan = Director(self.corpus, draft).plan()
+        self.assertEqual(plan["version"], 3)
+        self.assertIn("baseline_target", plan)
+        self.assertEqual(plan["profile_status"], empty)
+        self.assertEqual(self.corpus.status()["profile_status"], empty)
+        self.assertEqual(self.corpus.profile()["profile_status"], empty)
+        add(self.corpus, draft, "confirmed.txt")
+        plan = Director(self.corpus, draft, "status").plan()
+        self.assertNotIn("baseline_target", plan)
+        self.assertEqual(plan["voice_source"], "selected profile")
+        populated = {"matched_words": 4, "confirmed_documents": 1, "sparse": True}
+        self.assertEqual(plan["profile_status"], populated)
+        self.assertEqual(self.corpus.status()["profile_status"], populated)
+        self.assertEqual(self.corpus.profile("status")["profile_status"], populated)
+        self.assertEqual(self.corpus.profile("other")["profile_status"], empty)
+
+    def test_revision_without_evidence_offers_no_paragraph_breaks(self):
+        draft = (Path(__file__).with_name("fixtures") / "ai_style.txt").read_text(encoding="utf-8")
+        revision = Revision(self.corpus, draft)
+        plan = revision.plan()
+        edits = plan["allowed_edits"] + plan["automatic_edits"]
+        self.assertNotIn("paragraph_break", {edit["kind"] for edit in edits})
+        revised = revision.apply([edit["id"] for edit in plan["allowed_edits"]])["text"]
+        self.assertEqual(revised.count("\n\n"), draft.count("\n\n"))
+
     def test_staged_adaptation_uses_measured_voice_and_preserves_verbatim_facts(self):
         add(self.corpus, "[Enter with a letter.]\nGUIDE:\nWhat lies beneath the stone?\n\nSENTRY:\nThe key is cold and heavy in my hand.",
             "a.txt", form="verse")
@@ -494,12 +523,12 @@ class EngineTests(unittest.TestCase):
             "The quota is `Q = (N × 2) + 10`."
         ))
 
-    def test_draft_reflow_preserves_words_without_a_profile(self):
+    def test_revision_preserves_paragraph_without_a_profile(self):
         first = "The service writes an audit event to the workspace log whenever an owner changes the active workspace."
         second = "The event payload records the previous workspace, the current workspace, and the initiating account."
         revision = Revision(self.corpus, first + " " + second)
-        [reflow] = [edit for edit in revision.plan()["allowed_edits"] if edit["kind"] == "paragraph_break"]
-        self.assertEqual(revision.apply([reflow["id"]])["text"], first + "\n\n" + second)
+        self.assertNotIn("paragraph_break", {edit["kind"] for edit in revision.plan()["allowed_edits"]})
+        self.assertEqual(revision.apply([])["text"], first + " " + second)
 
     def test_draft_edits_leave_conditions_and_nested_punctuation_intact(self):
         draft = (
