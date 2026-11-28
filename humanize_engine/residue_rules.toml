@@ -1,13 +1,13 @@
-version = 1
+version = 2
 
 [[rules]]
 id = "chatbot-preamble"
 category = "tool artifact"
 scope = "opening"
 action = "targeted"
-pattern = '''\A[ \t]*(?:(?:sure|certainly|absolutely)[!.][ \t]+)?here(?:['’]s| is) (?:a|the|your) (?:rewritten|revised|polished|humanized) (?:version|draft|text|paragraph)[ \t]*[:.!][ \t]*(?=\s|$)'''
+pattern = '''\A[ \t]*(?:(?:sure|certainly|absolutely|of course)[!.][ \t]+)?(?:here(?:['’]s| is)|below is) (?:a|the|your) (?:rewritten|revised|polished|humanized|more natural) (?:version|draft|text|paragraph)(?: of (?:your|the) (?:text|draft|paragraph))?[ \t]*[:.!](?=\s|$)'''
 guidance = "Omit the assistant's handoff. Keep the actual draft."
-examples = ["Sure! Here's the revised version:"]
+examples = ["Sure! Here's the revised version:", "Here's a more natural version of your text:", "Certainly! Below is the rewritten text:", "Of course! Here is a polished version:"]
 counterexamples = ["Here is the revised schedule for Monday."]
 
 [[rules]]
@@ -15,10 +15,10 @@ id = "chatbot-signoff"
 category = "tool artifact"
 scope = "closing"
 action = "targeted"
-pattern = '''(?<!\w)let me know if you(?:['’]d| would) like me to (?:revise|rewrite|expand|shorten|humanize) (?:it|this|the (?:text|draft|paragraph))(?: further)?[.!]?\s*\Z'''
+pattern = '''(?<!\w)(?:i hope this helps|feel free to ask if you (?:need|want) (?:any )?(?:changes|revisions)|let me know if you(?:(?:['’]d| would) like| want) me to (?:(?:revise|rewrite|expand|shorten|humanize|polish) (?:it|this|the (?:text|draft|paragraph))|(?:adjust|change) the tone)(?: further)?)(?:[.!?]+|(?=\s*\Z))'''
 guidance = "Omit the assistant's offer to rewrite again. Keep the draft's own closing."
-examples = ["Let me know if you'd like me to shorten it further."]
-counterexamples = ["Let me know if you'd like to join us."]
+examples = ["Let me know if you'd like me to shorten it further.", "I hope this helps! 😊", "Feel free to ask if you need any changes.", "Let me know if you want me to adjust the tone."]
+counterexamples = ["Let me know if you'd like to join us.", "Feel free to reach out.", "I hope this helps our team reach its goal."]
 
 [[rules]]
 id = "unfilled-placeholder"
@@ -85,3 +85,67 @@ pattern = '''—'''
 guidance = "Check whether the pauses serve the writer's rhythm or leave clear relationships unstated."
 examples = ["The bell rang — we waited — the gate opened — and we left."]
 counterexamples = ["The bell rang — we waited."]
+
+[[rules]]
+id = "stock-vocabulary"
+category = "style signal"
+scope = "anywhere"
+action = "review"
+profile_override = true
+minimum = 2
+density = 12
+pattern = '''\b(?:delv(?:e[ds]?|ing)|tapestr(?:y|ies)|multifaceted|testament to|ever-evolving|game-changing|seamless(?:ly)?|cutting-edge|unlock(?:s|ed|ing)? (?:the |its )?potential|unprecedented|underscor(?:e[ds]?|ing)|pivotal|realm of|embark(?:s|ed|ing)?|leverag(?:e[ds]?|ing))\b'''
+guidance = "Check whether these words describe something specific in the draft."
+examples = ["Delve into a multifaceted tapestry of seamless tools and game-changing ideas."]
+counterexamples = ["The fund uses leverage to hold the bonds."]
+
+[[rules]]
+id = "paragraph-connectives"
+category = "style signal"
+scope = "paragraph opening"
+action = "review"
+profile_override = true
+minimum = 2
+density = 12
+pattern = '''\A[ \t]*(?:moreover|furthermore|additionally|in addition|ultimately|overall|notably|importantly)(?=,)'''
+guidance = "Check whether the paragraph openings need repeated connective phrases."
+examples = ["Moreover, the library opens at dusk.\n\nFurthermore, the desk stays staffed."]
+counterexamples = ["Overall, attendance was higher. In addition to opening earlier, the desk now closes later."]
+
+[[rules]]
+id = "contrast-templates"
+category = "style signal"
+scope = "anywhere"
+action = "review"
+profile_override = true
+minimum = 2
+density = 12
+pattern = '''\b(?:it(?:['’]s| is) not (?:just|only|merely) [^.!?;\n]{1,120}[;,][ \t]+it(?:['’]s| is)\b|not only [^.!?;\n]{1,120}\bbut[ \t]+(?:\w+[ \t]+){0,2}also\b)'''
+guidance = "Check whether each contrast states a distinction that matters."
+examples = ["It's not just a desk; it’s a place to ask for help. Not only is it staffed, but it also has a phone."]
+counterexamples = ["The room is not only for visitors. It is also open to staff."]
+
+[[rules]]
+id = "significance-filler"
+category = "style signal"
+scope = "anywhere"
+action = "review"
+profile_override = true
+minimum = 2
+density = 12
+pattern = '''\b(?:plays? a (?:crucial|pivotal|vital) role|is not without its|stands? as a testament|in the digital age|here to stay)\b'''
+guidance = "Check whether the draft already supplies a concrete reason or consequence."
+examples = ["In the digital age, the desk plays a crucial role and is here to stay."]
+counterexamples = ["The new rack is here to stay. The vendor bolted it to the wall."]
+
+[[rules]]
+id = "single-word-tricolons"
+category = "style signal"
+scope = "anywhere"
+action = "review"
+profile_override = true
+density = 10
+pattern = '''\b[^\W\d_]+,[ \t]+[^\W\d_]+,[ \t]+and[ \t]+[^\W\d_]+\b'''
+guidance = "Check whether frequent three-item lists give the reader useful distinctions."
+examples = ["The proposal promises speed, flexibility, and efficiency. It asks for trust, patience, and time."]
+counterexamples = ["The desk handles new holds, overdue notices, and returned books."]

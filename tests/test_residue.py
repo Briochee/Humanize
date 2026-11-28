@@ -57,6 +57,39 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(self.inspect(verse, "verse"), [])
         self.assertEqual(self.inspect("Here's the revised version:", "verse")[0]["action"], "review")
 
+    def test_assistant_artifact_variants_and_business_counterexamples(self):
+        variants = (
+            "Here's a more natural version of your text:",
+            "Certainly! Below is the rewritten text:",
+            "Of course! Here is a polished version:",
+            "Sure! Here's the revised version:",
+            "I hope this helps!",
+            "Feel free to ask if you need any changes.",
+            "Let me know if you want me to adjust the tone.",
+            "Let me know if you'd like me to rewrite it further.",
+            "I hope this helps!😊",
+            "I hope this helps!\n\n---",
+        )
+        for text in variants:
+            with self.subTest(text=text):
+                self.assertIn("tool artifact", {item["category"] for item in self.inspect(text)})
+        for text in ("Here is the revised schedule for Monday.", "Feel free to reach out.",
+                     "Let me know if you'd like to join us.", "I hope this helps our team reach its goal."):
+            with self.subTest(text=text):
+                self.assertEqual(self.inspect(text), [])
+
+    def test_closing_includes_the_last_substantive_paragraph(self):
+        text = ("The library has a new desk.\n\nIn conclusion, it is clear that the desk will stay."
+                "\n\nI hope this helps!\n\n---")
+        self.assertEqual({item["rule_id"] for item in self.inspect(text)}, {"summary-padding", "chatbot-signoff"})
+
+    def test_style_catalog_distinguishes_repeated_tells_from_plain_prose(self):
+        fixtures = Path(__file__).with_name("fixtures")
+        synthetic = self.inspect((fixtures / "ai_style.txt").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len({item["rule_id"] for item in synthetic if item["category"] == "style signal"}), 5)
+        self.assertEqual({item["action"] for item in synthetic}, {"review"})
+        self.assertEqual(self.inspect((fixtures / "human_library.txt").read_text(encoding="utf-8")), [])
+
 
 class CleanupTests(unittest.TestCase):
     def setUp(self):
@@ -65,6 +98,13 @@ class CleanupTests(unittest.TestCase):
         self.corpus = Corpus(Path(directory.name) / "voice.sqlite3")
         self.source = "The library must remain open for 4 hours.\n\nBring a book."
         self.accepted = "In today's rapidly evolving world, the library must remain open for 4 hours."
+
+    def test_only_a_paragraph_entirely_made_of_assistant_sentences_is_removable(self):
+        signoff = "I hope this helps! Let me know if you'd like me to revise it further. 😊"
+        for prefix in ("", "The library opens early. "):
+            with self.subTest(prefix=prefix):
+                plan = Director(self.corpus, prefix + signoff).plan()
+                self.assertEqual(bool(plan["sections"][0].get("removable_artifact")), not prefix)
 
     def test_confirmed_compatible_samples_override_a_style_finding(self):
         operations = LocalOperations(self.corpus)
