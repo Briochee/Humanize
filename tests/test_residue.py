@@ -126,7 +126,7 @@ class CleanupTests(unittest.TestCase):
         operations = LocalOperations(self.corpus)
         plan = operations.prepare_rewrite(draft)
         padded = "In today's rapidly evolving world, a book belongs here."
-        first = responses(plan, ("The library stays open.", "Contact [Your Name].", padded))
+        first = responses(plan, ("The library stays open for five hours.", "Contact [Your Name].", padded))
         result = operations.apply_rewrite(draft, plan["plan_id"], first)
         first_review = result["meaning_review_plan"]
         reviews = {first_review["review_id"]: review(first_review)}

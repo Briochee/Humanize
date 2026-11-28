@@ -129,7 +129,7 @@ class TranslationTests(unittest.TestCase):
 
     def test_fact_alignment_uses_original_and_repairs_translation_drift(self):
         draft = "The service must keep 12 logs if the audit is open."
-        drift = "The service may keep 13 logs."
+        drift = "The service may keep thirteen logs."
         repaired = "If the audit is open, the service has to keep twelve logs."
         director = Director(self.corpus, draft)
         section_id = director.plan()["sections"][0]["id"]

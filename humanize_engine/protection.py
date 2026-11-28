@@ -8,13 +8,13 @@ NON_AUTHORIAL = re.compile(
     r'|`[^`\n]+`|\$\$[\s\S]+?\$\$|(?<![\\$])\$(?![\s$])[^$\r\n]+(?<![\\\s])\$(?![\d$])'
     r'|“[^”]*”|(?<!\d)"[^"\n]*"|‘(?!\d)(?:[^’]|’(?=[^\W_]))*’(?![^\W_])|(?<!\w)\'[^\'\n]+\'(?!\w)',
 )
-PROTECTED = re.compile(
-    NON_AUTHORIAL.pattern + r"|\b[\w.-]*\d[\w.-]*\b"
-    r"|\b(?:no|nor|never|not|may|might|can|could|would|should|shall|must|will|"
+PROTECTED_WORDS = re.compile(
+    r"\b(?:no|nor|never|not|may|might|can|could|would|should|shall|must|will|"
     r"always|only|some|all|each|every|approximately|at least|at most|before|after|first|last|next|"
     r"then|later|earlier|since|until|previously|subsequently|finally)\b|n['’]t\b",
     re.IGNORECASE,
 )
+PROTECTED = re.compile(NON_AUTHORIAL.pattern + r"|\b[\w.-]*\d[\w.-]*\b|" + PROTECTED_WORDS.pattern, re.IGNORECASE)
 
 
 def overlap(start, end, spans):

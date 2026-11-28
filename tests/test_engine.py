@@ -139,6 +139,42 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(result["text"], candidate)
         self.assertEqual(result["rejected_sections"], [])
 
+    def test_director_rejects_invented_or_dropped_numbers_before_review(self):
+        source = ("Sales did not rise in 2023. The company must not ship before March, "
+                  "and at most 40 units were returned.")
+        director = Director(self.corpus, source)
+        plan = director.plan()
+        for candidate, reason in (
+            ("Sales rose in 2024. The company may ship in February, and at least 14 units were returned.",
+             "new numeric values: 14, 2024"),
+            ("Sales did not rise in 2023. The company must not ship before March, and units were returned.",
+             "numeric values are missing: 40"),
+        ):
+            with self.subTest(candidate=candidate):
+                result = director.apply(plan["plan_id"], [{"id": plan["sections"][0]["id"], "text": candidate}])
+                self.assertEqual(result["text"], source)
+                self.assertEqual(result["rejected_sections"][0]["reason"], reason)
+
+    def test_director_allows_number_formatting_and_flags_soft_fact_changes(self):
+        source = "Alice must return 40 units to London. The price is $5 and the fund holds 1,000 shares."
+        candidate = "The fund has 1000 shares. At five dollars, Bob may return forty units to Paris."
+        director = Director(self.corpus, source)
+        plan = director.plan()
+        proposal = [{"id": plan["sections"][0]["id"], "text": candidate}]
+        review = director.apply(plan["plan_id"], proposal)["meaning_review_plan"]
+        flags = review["sections"][0]["deterministic_flags"]
+        self.assertEqual(flags["protected_word_deltas"], {"may": 1, "must": -1})
+        self.assertIn("paris", flags["entities_added"])
+        self.assertIn("london", flags["entities_missing"])
+        self.assertIn("deterministic_flags", review["instructions"])
+        rendered, _ = director.render(plan["plan_id"], proposal)
+        self.assertEqual(rendered["text"], candidate)
+
+        compound = Director(self.corpus, "The library ordered 42 chairs.")
+        plan = compound.plan()
+        proposal = [{"id": plan["sections"][0]["id"], "text": "The library ordered forty-two chairs."}]
+        self.assertIn("meaning_review_plan", compound.apply(plan["plan_id"], proposal))
+
     def test_staged_adaptation_uses_measured_voice_and_preserves_verbatim_facts(self):
         add(self.corpus, "[Enter with a letter.]\nGUIDE:\nWhat lies beneath the stone?\n\nSENTRY:\nThe key is cold and heavy in my hand.",
             "a.txt", form="verse")
@@ -564,12 +600,12 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(result["text"], source.replace(first["source"], original_rewrite).replace(second["source"], sections[1]["text"]))
         with self.assertRaisesRegex(ValueError, "original order"):
             api.apply_rewrite(source, plan["plan_id"], sections[::-1])
-        sections[0]["text"] = original_rewrite.replace("15", "16")
+        sections[0]["text"] = original_rewrite.replace("Miller", "Baker")
         sections[1]["text"] = "Under the brass stair the old gate rattled long after dark."
         review = api.apply_rewrite(source, plan["plan_id"], sections)["meaning_review_plan"]
         self.assertEqual([section["id"] for section in review["sections"]], [first["id"]])
         blocked = api.apply_rewrite(source, plan["plan_id"], sections, meaning_reviews={
-            review["review_id"]: verdicts(review, {first["id"]: "The number of logs changed from 15 to 16."}),
+            review["review_id"]: verdicts(review, {first["id"]: "The person who delivered the logs changed."}),
         })
         self.assertEqual(blocked["text"], source)
         self.assertEqual([item["id"] for item in blocked["rejected_sections"]], [first["id"], second["id"]])
@@ -585,15 +621,15 @@ class EngineTests(unittest.TestCase):
             [{"id": first["id"], "text": "The service retains 16 logs."}, accepted],
             [{"id": first["id"], "text": "There are 15 logs in service storage."}],
         ])
-        reviewer = Mock(side_effect=lambda plan: verdicts(plan, {
-            first["id"]: "The number of logs changed from 15 to 16."
-        } if "16 logs" in plan["sections"][0]["candidate"] else {}))
+        reviewer = Mock(side_effect=verdicts)
         result = director.compose(writer, reviewer)
         self.assertEqual(result["text"], "There are 15 logs in service storage.\n\nThe team stayed where it was.")
         self.assertEqual(result["rejected_sections"], [])
         repair = writer.call_args.args[0]
         self.assertEqual([section["id"] for section in repair["sections"]], [first["id"]])
         self.assertEqual(repair["accepted_sections"], [accepted])
+        self.assertEqual(repair["validation_feedback"], [{"id": first["id"], "reason": "new numeric values: 16"}])
+        self.assertEqual([pair["id"] for pair in reviewer.call_args_list[0].args[0]["sections"]], [second["id"]])
         self.assertEqual([pair["id"] for pair in reviewer.call_args.args[0]["sections"]], [first["id"]])
 
     def test_director_allows_new_expression_and_binds_review_to_the_candidate(self):
@@ -606,7 +642,9 @@ class EngineTests(unittest.TestCase):
         proposal = [{"id": section["id"], "text": candidate}]
         pending = director.apply(plan["plan_id"], proposal)
         meaning = pending["meaning_review_plan"]
-        self.assertEqual(meaning["sections"], [{"id": section["id"], "source": source, "candidate": candidate}])
+        pair, = meaning["sections"]
+        self.assertEqual((pair["id"], pair["source"], pair["candidate"]), (section["id"], source, candidate))
+        self.assertEqual(pair["deterministic_flags"]["protected_word_deltas"], {"may": -1, "might": 1, "must": -2})
         self.assertNotIn("text", pending)
         reviews = {meaning["review_id"]: verdicts(meaning)}
         result = director.apply(plan["plan_id"], proposal, meaning_reviews=reviews)

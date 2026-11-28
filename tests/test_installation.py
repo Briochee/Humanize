@@ -101,7 +101,7 @@ class LocalInstallationTests(unittest.TestCase):
                     review_id: [{"id": section_id, "verdict": verdict, "reason": reason}],
                 }})
 
-            rejected = apply("By 10, the library must open.", "changed", "The deadline changed.")
+            rejected = apply("By ten, the library must open.", "changed", "The deadline changed.")
             self.assertEqual(rejected["text"], draft)
             self.assertTrue(rejected["rejected_sections"])
             accepted = apply("By nine, the library has to open.", "preserved", "The deadline and obligation are equivalent.")

@@ -8,9 +8,9 @@ from statistics import median
 
 from humanize import FORMS, WORD
 from .corpus import clean_label
-from .documents import FENCE, HEADING, LIST, analyze_structure
+from .documents import ANALYSIS_CHUNK_SIZE, FENCE, HEADING, LIST, analyze_structure, english
 from .meaning import review_issues, review_plan
-from .protection import NON_AUTHORIAL, merge_spans, overlap
+from .protection import NON_AUTHORIAL, PROTECTED_WORDS, merge_spans, overlap
 from .residue import ResidueAudit, surface_key
 from .revision import word_windows
 from .taxonomy import CONTENT_POS, DESCRIPTORS, FUNCTION_POS, RHETORICAL_DIMENSIONS, TAXONOMY_VERSION, describe_units
@@ -23,6 +23,8 @@ REVIEW_CONTEXT_CHARS = 600
 FRAME_PUNCTUATION = re.compile(r"[,.;:!?—]")
 FRAME_SLOTS = {"ADJ": "quality", "ADV": "manner", "VERB": "action", "NOUN": "thing", "PROPN": "name", "NUM": "value"}
 FRAME_FUNCTION_POS = FUNCTION_POS | {"INTJ"}
+DIGIT_VALUE = re.compile(r"(?:(?<!\w)[−+-])?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|(?<![\w.])\.\d+")
+NAMED_ENTITIES = {"PERSON", "NORP", "FAC", "ORG", "GPE", "LOC", "PRODUCT", "EVENT", "WORK_OF_ART", "LAW", "LANGUAGE"}
 WRITER_CONTRACT = (
     "Rebuild the supplied sections from their meaning. Use the selected voice source as the authority for composition, "
     "including vocabulary level, sentence construction, rhythm, and rhetoric. Transfer the profile's habits to the target "
@@ -231,6 +233,35 @@ def literal_values(text):
     return [match[0] for match in NON_AUTHORIAL.finditer(text)]
 
 
+def digit_values(text):
+    return {match[0].replace(",", "").replace("−", "-") for match in DIGIT_VALUE.finditer(text)}
+
+
+def has_number_words(text):
+    from spacy.lang.en.lex_attrs import like_num
+
+    for match in WORD.finditer(text):
+        parts = match[0].lower().split("-")
+        if all(part.isalpha() and like_num(part) for part in parts):
+            return True
+    return False
+
+
+def fact_differences(source, candidate, nlp):
+    before, after = digit_values(source), digit_values(candidate)
+    differences = {"numeric_added": sorted(after - before), "numeric_missing": sorted(before - after)}
+    old, new = (Counter(match[0].casefold().replace("’", "'").replace("n't", "not")
+                        for match in PROTECTED_WORDS.finditer(text)) for text in (source, candidate))
+    differences["protected_word_deltas"] = {term: new[term] - old[term] for term in sorted(old.keys() | new.keys())
+                                            if new[term] != old[term]}
+    if nlp.has_pipe("ner") and max(len(source), len(candidate)) <= min(nlp.max_length, ANALYSIS_CHUNK_SIZE):
+        disabled = [name for name in nlp.pipe_names if name not in {"tok2vec", "ner"}]
+        old, new = ({entity.text.casefold() for entity in doc.ents if entity.label_ in NAMED_ENTITIES}
+                    for doc in nlp.pipe((source, candidate), disable=disabled))
+        differences.update(entities_added=sorted(new - old), entities_missing=sorted(old - new))
+    return differences
+
+
 class Director:
     def __init__(self, corpus, draft, purpose=None, form="prose", audience=None):
         if not isinstance(draft, str) or not draft.strip():
@@ -241,9 +272,10 @@ class Director:
         audience = clean_label(audience) if audience is not None else None
         self.context = {"purpose": purpose, "form": form, "audience": audience}
         self.draft = draft
+        self.nlp = corpus.nlp or english()
         self.rows = corpus.matching()
         self.residue = ResidueAudit(self.rows, self.context)
-        units, _ = analyze_structure(draft, form, corpus.nlp)
+        units, _ = analyze_structure(draft, form, self.nlp)
         self.sections = []
         all_roles = set()
         sentences = defaultdict(list)
@@ -413,6 +445,11 @@ class Director:
             if item["text"] == prior["text"] or section.get("removable_artifact"):
                 continue
             pair = {"id": item["id"], "source": prior["text"], "candidate": item["text"]}
+            flags = {key: value for key, value in fact_differences(
+                prior["text"], item["text"], self.nlp,
+            ).items() if value}
+            if flags:
+                pair["deterministic_flags"] = flags
             if index > 0:
                 pair["preceding_context"] = reference[index - 1]["text"][-REVIEW_CONTEXT_CHARS:]
             if index + 1 < len(reference):
@@ -506,4 +543,9 @@ class Director:
             return "the rewrite introduced a structural marker"
         if section["kind"] == "list_item" and any(LIST.match(line) for line in candidate.splitlines()):
             return "the rewrite introduced an additional list item"
+        before, after = digit_values(source), digit_values(candidate)
+        if added := after - before:
+            return "new numeric values: " + ", ".join(sorted(added))
+        if (missing := before - after) and not has_number_words(candidate):
+            return "numeric values are missing: " + ", ".join(sorted(missing))
         return None
