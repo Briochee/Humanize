@@ -98,10 +98,15 @@ def extract_pdf(data, form):
             raise ValueError("Unlock the PDF or supply a plain-text export.")
         if len(reader.pages) > MAX_PAGES:
             raise ValueError("Split the PDF into documents of at most 200 pages.")
-        pages = [
-            page.extract_text(extraction_mode="layout", layout_mode_space_vertically=True) or ""
-            for page in reader.pages
-        ]
+        pages = []
+        for page in reader.pages:
+            try:
+                text = page.extract_text(extraction_mode="layout", layout_mode_space_vertically=True)
+            except KeyError as error:
+                if error.args != ("/Contents",):
+                    raise
+                text = ""  # Older pypdf raises for blank pages without a content stream.
+            pages.append(text or "")
         if not any(WORD.search(page) for page in pages):
             raise ValueError("The PDF has no text layer. Use an OCR export or paste the text.")
         if any(not WORD.search(text) and page.images for text, page in zip(pages, reader.pages, strict=True)):

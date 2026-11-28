@@ -108,6 +108,9 @@ class DocumentTests(unittest.TestCase):
         writer.write(blank)
         with self.assertRaisesRegex(ValueError, "no text layer"):
             extract("scan.pdf", blank.getvalue(), "prose")
+        with patch("pypdf.PageObject.extract_text", side_effect=KeyError("/Contents")):
+            with self.assertRaisesRegex(ValueError, "no text layer"):
+                extract("scan.pdf", blank.getvalue(), "prose")
 
         stream = DecodedStreamObject()
         stream.set_data(b"BT /F1 12 Tf 10 50 Td (We finished the audit.) Tj ET")
