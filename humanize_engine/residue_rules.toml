@@ -1,0 +1,87 @@
+version = 1
+
+[[rules]]
+id = "chatbot-preamble"
+category = "tool artifact"
+scope = "opening"
+action = "targeted"
+pattern = '''\A[ \t]*(?:(?:sure|certainly|absolutely)[!.][ \t]+)?here(?:['’]s| is) (?:a|the|your) (?:rewritten|revised|polished|humanized) (?:version|draft|text|paragraph)[ \t]*[:.!][ \t]*(?=\s|$)'''
+guidance = "Omit the assistant's handoff. Keep the actual draft."
+examples = ["Sure! Here's the revised version:"]
+counterexamples = ["Here is the revised schedule for Monday."]
+
+[[rules]]
+id = "chatbot-signoff"
+category = "tool artifact"
+scope = "closing"
+action = "targeted"
+pattern = '''(?<!\w)let me know if you(?:['’]d| would) like me to (?:revise|rewrite|expand|shorten|humanize) (?:it|this|the (?:text|draft|paragraph))(?: further)?[.!]?\s*\Z'''
+guidance = "Omit the assistant's offer to rewrite again. Keep the draft's own closing."
+examples = ["Let me know if you'd like me to shorten it further."]
+counterexamples = ["Let me know if you'd like to join us."]
+
+[[rules]]
+id = "unfilled-placeholder"
+category = "tool artifact"
+scope = "anywhere"
+action = "review"
+pattern = '''\[(?:your (?:name|company name)|insert (?:name|date|source|citation|example|details?) here|add (?:source|citation|details?) here)\]'''
+guidance = "Check whether the placeholder is intentional. The writer must supply any missing information."
+examples = ["Please contact [Your Name]."]
+counterexamples = ["See the [contact page](https://example.org)."]
+
+[[rules]]
+id = "chatbot-citation-markup"
+category = "tool artifact"
+scope = "anywhere"
+action = "review"
+pattern = '''(?:cite[^\r\n]{1,120}|contentReference\[oaicite:\d+\](?:\{[^\r\n}]{1,60}\})?)'''
+guidance = "Check the original citation. The marker alone does not identify a usable source."
+examples = ["Trace the claim contentReference[oaicite:2]{index=2}."]
+counterexamples = ["Trace the claim [2]."]
+
+[[rules]]
+id = "stock-opening"
+category = "boilerplate"
+scope = "paragraph opening"
+action = "targeted"
+profile_override = true
+pattern = '''\A[ \t]*in today['’]s rapidly (?:evolving|changing) world,?[ \t]*'''
+guidance = "Lead with the concrete subject already present in the passage."
+examples = ["In today's rapidly evolving world, the library stays open until dusk."]
+counterexamples = ["In today's update, the library announced its new hours."]
+
+[[rules]]
+id = "repeated-boilerplate"
+category = "boilerplate"
+scope = "anywhere"
+action = "targeted"
+profile_override = true
+minimum = 2
+pattern = '''\bit is (?:important|worthwhile|essential) to note that\b|\bit is worth noting that\b'''
+guidance = "Trim repeated lead-ins while keeping notices that carry actual emphasis or obligation."
+examples = ["It is important to note that the bus stops at six. It is worth noting that the tram stops at seven."]
+counterexamples = ["It is important to note the time when the alarm sounds."]
+
+[[rules]]
+id = "summary-padding"
+category = "boilerplate"
+scope = "closing"
+action = "review"
+profile_override = true
+pattern = '''\b(?:in conclusion|to sum up),[ \t]+(?:it is (?:clear|evident) that|as (?:noted|discussed) above)\b'''
+guidance = "Check whether the conclusion adds a distinct point or merely repeats an earlier claim."
+examples = ["In conclusion, it is clear that the decision stands."]
+counterexamples = ["In conclusion, the notice period is still thirty days."]
+
+[[rules]]
+id = "em-dash-cluster"
+category = "style signal"
+scope = "anywhere"
+action = "review"
+profile_override = true
+minimum = 3
+pattern = '''—'''
+guidance = "Check whether the pauses serve the writer's rhythm or leave clear relationships unstated."
+examples = ["The bell rang — we waited — the gate opened — and we left."]
+counterexamples = ["The bell rang — we waited."]

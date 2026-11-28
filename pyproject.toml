@@ -1,0 +1,35 @@
+[project]
+name = "humanize-voice"
+version = "0.2.0"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
+    "pypdf>=6,<8",
+    "python-docx>=1.2,<2",
+    "spacy>=3.8,<4",
+]
+
+[project.scripts]
+humanize = "humanize_engine.local:main"
+
+[project.optional-dependencies]
+chatgpt = [
+    "anyio>=4,<5",
+    "httpx>=0.28,<1",
+    "mcp>=1.30,<2",
+    "openai>=2,<3",
+    "pydantic>=2,<3",
+    "PyJWT[crypto]>=2.10,<3",
+    "uvicorn>=0.35,<1",
+]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["humanize"]
+packages = ["humanize_engine"]
+
+[tool.setuptools.package-data]
+humanize_engine = ["residue_rules.toml"]
