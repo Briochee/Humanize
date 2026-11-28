@@ -1,0 +1,5 @@
+The library's reservation desk serves patrons who want to pick up a book during regular hours. It offers convenience, flexibility, and access. The staff set up the desk using equipment the branch already owned.
+
+Furthermore, the desk plays a crucial role in keeping holds in one place. Staff can see which books have been requested and keep track of the slips. When several slips arrive together, the printer sometimes jams.
+
+The desk is here to stay. Patrons can pick up the items they requested while the library is open.

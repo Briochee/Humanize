@@ -20,6 +20,7 @@ from threading import Thread
 from .corpus import ANNOTATION_CONTRACT, AUTOMATIC_BATCH_UNITS, Corpus
 from .director import Director, WRITER_CONTRACT
 from .documents import MAX_BYTES, english
+from .evaluate import evaluate_files
 from .lexicon import FILENAME as LEXICON_FILENAME, install as install_lexicon
 from .meaning import REVIEW_CONTRACT, VERDICTS
 from .profiles import DATABASE_NAME, DEFAULT_PROFILE, Profiles, profile_name
@@ -386,6 +387,9 @@ def main():
                         help="Choose a named profile for this command or Codex chat")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor", help="Check the Python environment and private data location")
+    evaluate = commands.add_parser("evaluate", help="Measure editorial patterns in UTF-8 files")
+    evaluate.add_argument("files", nargs="+", type=Path)
+    evaluate.add_argument("--source", type=Path, help="Original UTF-8 file for fact comparison")
     commands.add_parser("lexicon", help="Install local WordNet data for validated vocabulary choices")
     commands.add_parser("codex", help="Open this project in Codex CLI with GPT-6 Luna at Extra High")
     resume = commands.add_parser("resume", help="Reopen a saved Codex session for Humanize")
@@ -421,6 +425,9 @@ def main():
     rpc.add_argument("method")
     args = parser.parse_args()
     try:
+        if args.command == "evaluate":
+            print(json.dumps(evaluate_files(args.files, args.source), ensure_ascii=False, indent=2))
+            return
         active = profile_name(args.profile)
         profiles = Profiles(args.home)
         if args.command == "profile":

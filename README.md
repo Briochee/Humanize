@@ -58,6 +58,16 @@ Humanize reuses a local LibreTranslate instance on port 5000 when available. If 
 
 In a Codex chat, ask for the translation round trip with the selected profile. The chat uses `prepare_translation` and then validates the candidate with `apply_rewrite`. The optional ChatGPT connection exposes `translate_draft`. LibreTranslate receives eligible prose only through a loopback connection, with code, quotations, and links held out. The existing Codex or ChatGPT model performs the English grammar pass in the selected voice. A separate meaning review aligns the result with the original draft, checking its facts and claims for translation drift. Unresolved sections fall back to the original.
 
+## Evaluate
+
+```sh
+uv run --locked humanize evaluate draft.txt revision.txt --source original.txt
+```
+
+The command writes JSON for each UTF-8 file. It reports catalog findings per 1,000 words by category, sentence and paragraph length variation, connective openings, contractions, repeated trigrams, and mean type-token ratio over 200-word windows, including the final partial window. The optional source comparison lists numeric, protected-word, and named-entity differences without a verdict.
+
+These metrics are editorial proxies. They cannot detect AI authorship or serve as evidence of detector evasion.
+
 ## Manage profiles
 
 ```sh
